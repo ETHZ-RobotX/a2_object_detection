@@ -4,7 +4,7 @@ import pandas as pd
 import numpy as np
 import onnxruntime as rt
 import cv2  # Used for preprocessing and postprocessing using OpenCV
-
+import sys
 
 class ObjectDetectorONNX:
     def __init__(self, config):
@@ -106,12 +106,33 @@ class ObjectDetectorONNX:
                 onnx_model_path = os.path.join(
                     self.model_dir_path, self.model + ".onnx"
                 )
-                print(f"Loading ONNX model from: {onnx_model_path}")
-                self.session = rt.InferenceSession(onnx_model_path, providers=[
-                        #'TensorrtExecutionProvider',
-                        'CUDAExecutionProvider',
+                opts = rt.SessionOptions()
+                opts.log_severity_level = 2  # reduce verbosity to warnings only
+
+                if self.device == "TensorRT":
+                    providers = [
+                        ('TensorrtExecutionProvider', {
+                            'trt_engine_cache_enable': True,
+                            'trt_engine_cache_path': '/tmp/trt_cache',
+                            'trt_fp16_enable': True,
+                        }),
                         'CPUExecutionProvider'
-                    ])
+                    ]
+                    print("Building TensorRT engine (first run may take several minutes)...", flush=True)
+                elif self.device == "cpu":
+                    providers = ['CPUExecutionProvider']
+                    print("Running on CPU only.", flush=True)
+                else:
+                    providers = ['CUDAExecutionProvider', 'CPUExecutionProvider']
+                    print(f"Running with CUDA device: {self.device}", flush=True)
+
+                print(f"Loading ONNX model from: {onnx_model_path}", flush=True)
+                self.session = rt.InferenceSession(
+                    onnx_model_path,
+                    sess_options=opts,
+                    providers=providers
+                )
+                print(f"Session initialized. Active providers: {self.session.get_providers()}", flush=True)
                 self.input_name = self.session.get_inputs()[0].name
             else:
                 raise ValueError("No model path defined for ONNX model.")
@@ -121,7 +142,7 @@ class ObjectDetectorONNX:
             )
         else:
             raise ValueError("Unrecognised architecture.")
-
+            
     def preprocess(self, image):
         # Maintain aspect ratio and pad the image to the required input size
         input_size = 640

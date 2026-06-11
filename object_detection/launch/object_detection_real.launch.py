@@ -7,6 +7,7 @@ from launch.substitutions import (
     EnvironmentVariable,
     PathJoinSubstitution,
     TextSubstitution,
+    PythonExpression,
 )
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
@@ -20,7 +21,7 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "gpu",
             default_value="local",
-            description="Run on GPU? Options: 'local', 'remote' (default), 'off'",
+            description="Run on GPU. 'local' uses Jetson TensorRT, 'remote' uses remote GPU, 'off' uses CPU only.",
             choices=["local", "remote", "off"],
         ),
         DeclareLaunchArgument(
@@ -30,7 +31,7 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             "input_camera_name",
-            default_value="/rgb_camera",
+            default_value="/camera",
             description="Name of the camera, i.e. topic prefix for camera stream and camera info",
         ),
         DeclareLaunchArgument(
@@ -40,12 +41,12 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             "lidar_topic",
-            default_value="/rslidar/points",
+            default_value="/front_lidar/points",
             description="Topic containing the point cloud from the lidar",
         ),
         DeclareLaunchArgument(
             "object_detection_classes",
-            default_value="[0,24,25,28,32,39,41,45,46,47,56]",
+            default_value="[25,28,74,39]",
             description="List of the ids of classes for detection (COCO dataset)",
         ),
         DeclareLaunchArgument(
@@ -65,27 +66,33 @@ def generate_launch_description():
 
     # Debayer the image (conditionally included)
     debayer_image_group = GroupAction(
-    [
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(
-                PathJoinSubstitution(
-                    [
-                        FindPackageShare("object_detection"),
-                        "launch",
-                        "debayer.launch.py",
-                    ]
-                )
-            ),
-            condition=IfCondition(LaunchConfiguration("debayer_image")),
-            launch_arguments=[
-                ("input_camera_name", LaunchConfiguration("input_camera_name"))
-            ],
-        )
-    ]
-)
+        [
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    PathJoinSubstitution(
+                        [
+                            FindPackageShare("object_detection"),
+                            "launch",
+                            "debayer.launch.py",
+                        ]
+                    )
+                ),
+                condition=IfCondition(LaunchConfiguration("debayer_image")),
+                launch_arguments=[
+                    ("input_camera_name", LaunchConfiguration("input_camera_name"))
+                ],
+            )
+        ]
+    )
+
+    # Device selection: TensorRT for local GPU, cpu for off
+    device = PythonExpression([
+        "'TensorRT' if '", LaunchConfiguration("gpu"), "' == 'local' else ",
+        "'cpu' if '", LaunchConfiguration("gpu"), "' == 'off' else ",
+        "'0'"
+    ])
 
     # Object detection node
-
     object_detection_group = GroupAction(
         [
             Node(
@@ -97,7 +104,7 @@ def generate_launch_description():
                     # Input related
                     {
                         "camera_topic": PathJoinSubstitution(
-                            [LaunchConfiguration("input_camera_name"), "image_debayered"]
+                            [LaunchConfiguration("input_camera_name"), "image_raw"]
                         )
                     },
                     {
@@ -106,7 +113,7 @@ def generate_launch_description():
                         )
                     },
                     {"lidar_topic": LaunchConfiguration("lidar_topic")},
-                    # Output related - load from file
+                    # Output related
                     {"project_object_points_to_image": True},
                     {"project_all_points_to_image": False},
                     {"object_detection_pos_topic": "object_positions"},
@@ -114,14 +121,14 @@ def generate_launch_description():
                     {"object_detection_point_clouds_topic": "detection_point_clouds"},
                     {"object_detection_info_topic": "detection_info"},
                     # Camera Lidar synchronization related
-                    {"camera_lidar_sync_queue_size": 10},
+                    {"camera_lidar_sync_queue_size": 2},
                     {"camera_lidar_sync_slop": 0.1},
                     # Object detection related
                     {"model": LaunchConfiguration("model")},
                     {"model_dir_path": LaunchConfiguration("model_dir_path")},
-                    {"device": "0" if LaunchConfiguration("gpu") != "off" else "cpu"},
-                    {"confident": 0.0},
-                    {"iou": 0.1},
+                    {"device": device},
+                    {"confident": 0.2},
+                    {"iou": 0.2},
                     {"classes": LaunchConfiguration("object_detection_classes")},
                     {"multiple_instance": False},
                     # Object localization related

@@ -278,9 +278,11 @@ def hsv2rgb(h, s, v):
 def depth_color(val, min_d=0.2, max_d=20):
     """
     print Color(HSV's H value) corresponding to distance(m)
-    close distance = red , far distance = blue
+    close distance = red, far distance = blue
     """
-    # np.clip(val, 0, max_d, out=val)
-
-    hsv = (-1 * ((val - min_d) / (max_d - min_d)) * 255).astype(np.uint8)
+    denom = max_d - min_d
+    if denom == 0:
+        hsv = np.zeros_like(val, dtype=np.uint8)
+    else:
+        hsv = np.clip(-1 * ((val - min_d) / denom) * 255, 0, 255).astype(np.uint8)
     return hsv2rgb(hsv, 1, 1)
