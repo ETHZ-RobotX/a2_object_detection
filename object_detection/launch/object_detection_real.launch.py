@@ -6,6 +6,7 @@ from launch.substitutions import (
     LaunchConfiguration,
     EnvironmentVariable,
     PathJoinSubstitution,
+    PythonExpression,
     TextSubstitution,
 )
 from launch_ros.actions import Node
@@ -19,8 +20,8 @@ def generate_launch_description():
     declared_arguments = [
         DeclareLaunchArgument(
             "gpu",
-            default_value="local",
-            description="Run on GPU? Options: 'local', 'remote' (default), 'off'",
+            default_value="off",
+            description="Run on GPU? Options: 'local', 'remote', 'off' (default, CPU)",
             choices=["local", "remote", "off"],
         ),
         DeclareLaunchArgument(
@@ -119,7 +120,9 @@ def generate_launch_description():
                     # Object detection related
                     {"model": LaunchConfiguration("model")},
                     {"model_dir_path": LaunchConfiguration("model_dir_path")},
-                    {"device": "0" if LaunchConfiguration("gpu") != "off" else "cpu"},
+                    {"device": PythonExpression(
+                        ["'cpu' if '", LaunchConfiguration("gpu"), "' == 'off' else '0'"]
+                    )},
                     {"confident": 0.0},
                     {"iou": 0.1},
                     {"classes": LaunchConfiguration("object_detection_classes")},
