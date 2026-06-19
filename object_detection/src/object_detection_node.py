@@ -79,6 +79,7 @@ class ObjectDetectionNode(Node):
                 ("object_specific_file", "object_specific.yaml"),
                 ("min_cluster_size", 5),
                 ("cluster_selection_epsilon", 0.08),
+                ("max_object_depth", 0.25),
                 ("classes", [40, 41, 42]),
             ],
         )
@@ -186,6 +187,7 @@ class ObjectDetectionNode(Node):
                 "cluster_selection_epsilon": self.get_parameter(
                     "cluster_selection_epsilon"
                 ).value,
+                "max_object_depth": self.get_parameter("max_object_depth").value,
             },
             self.config_dir,
         )
